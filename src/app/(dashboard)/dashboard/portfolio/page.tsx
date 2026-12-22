@@ -223,7 +223,7 @@ export default async function PortfolioPage({ searchParams }: PageProps<"/dashbo
             <div>
               <p className="text-sm font-medium">Account value</p>
               <p className="text-xs text-muted-foreground mt-0.5">
-                Account value over time, priced by Alpaca from real market data. The dashed line is the starting value.
+                Account value over time, priced by Alpaca from real market data. The dashed line is the value at the start of the selected range.
               </p>
             </div>
             <RangeToggle active={range.key} />

@@ -1,6 +1,7 @@
 "use client";
 
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ReferenceLine } from "recharts";
+import { formatMarketDay } from "@/lib/format-date";
 
 export type PortfolioPoint = { t: string; equity: number };
 
@@ -29,13 +30,13 @@ function CustomTooltip({
   return (
     <div className="bg-background border rounded-xl p-3 shadow-lg text-sm">
       <p className="font-medium text-xs text-muted-foreground mb-1">
-        {label ? new Date(label).toLocaleDateString(undefined, { month: "short", day: "numeric" }) : ""}
+        {label ? formatMarketDay(label) : ""}
       </p>
       <p className="font-semibold tabular-nums">${equity.toLocaleString(undefined, { maximumFractionDigits: 0 })}</p>
       {delta != null && (
         <p className={`text-xs tabular-nums ${delta >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
           {delta >= 0 ? "+" : ""}
-          {fmtUsd(delta)} since start
+          {fmtUsd(delta)} since start of range
         </p>
       )}
     </div>
@@ -77,7 +78,7 @@ export function PortfolioValueChart({
         <XAxis
           dataKey="t"
           tick={{ fontSize: 11, fill: "currentColor" }}
-          tickFormatter={(d: string) => new Date(d).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+          tickFormatter={formatMarketDay}
           stroke="currentColor"
           className="text-muted-foreground"
           minTickGap={24}

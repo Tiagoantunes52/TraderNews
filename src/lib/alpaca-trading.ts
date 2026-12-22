@@ -193,7 +193,10 @@ export type AlpacaEquityPoint = { t: string; equity: number };
 
 /**
  * Account equity time series from Alpaca's portfolio-history endpoint (it values
- * each point from real market prices). Drops null points Alpaca emits for gaps.
+ * each point from real market prices). Drops null points Alpaca emits for gaps, and the
+ * run of zeros it pads a range with when that range starts before the account did (114
+ * of them on the 1-year view), which drew the account as growing from $0. Only LEADING
+ * zeros go: a zero after the account was funded would be real news.
  * Defaults to a month of daily closes; the latest point reflects live equity.
  */
 export async function getPortfolioHistory(
@@ -208,7 +211,7 @@ export async function getPortfolioHistory(
   const points: AlpacaEquityPoint[] = [];
   for (let i = 0; i < ts.length; i++) {
     const e = eq[i];
-    if (e == null) continue;
+    if (e == null || (e === 0 && points.length === 0)) continue;
     points.push({ t: new Date(ts[i] * 1000).toISOString(), equity: e });
   }
   return { points, baseValue: raw.base_value ?? null };
@@ -587,7 +590,7 @@ export async function getCalendar(start: Date, end: Date): Promise<string[]> {
   return (await getCalendarDays(start, end)).map((c) => c.date);
 }
 
-export type AlpacaFill = { symbol: string; side: "buy" | "sell"; qty: number; price: number; time: string };
+export type AlpacaFill = { symbol: string; side: "buy" | "sell"; qty: number; price: number; time: string; orderId?: string };
 
 /**
  * FULL FILL activity history, paginated. Alpaca has no "closed position with
@@ -599,7 +602,7 @@ export type AlpacaFill = { symbol: string; side: "buy" | "sell"; qty: number; pr
  * runaway loop; at 50 pages / 5000 fills the FIFO is years from truncating.
  */
 export async function getAccountActivities(pageSize = 100, maxPages = 50): Promise<AlpacaFill[]> {
-  type RawActivity = { id?: string; symbol: string; side: string; qty?: string; price?: string; transaction_time?: string };
+  type RawActivity = { id?: string; order_id?: string; symbol: string; side: string; qty?: string; price?: string; transaction_time?: string };
   const fills: AlpacaFill[] = [];
   let pageToken: string | null = null;
   for (let page = 0; page < maxPages; page++) {
@@ -613,6 +616,7 @@ export async function getAccountActivities(pageSize = 100, maxPages = 50): Promi
         qty: num(a.qty) ?? 0,
         price: num(a.price) ?? 0,
         time: a.transaction_time ?? "",
+        orderId: a.order_id,
       });
     }
     const lastId = raw.length > 0 ? raw[raw.length - 1].id : undefined;

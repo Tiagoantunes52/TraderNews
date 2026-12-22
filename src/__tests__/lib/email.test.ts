@@ -137,6 +137,7 @@ describe("buildReviewEmail", () => {
     expect(text).toContain("1 opened");
     expect(text).toContain("2 closed");
     expect(text).toContain("$123.45 realized");
+    expect(text).toContain("all simulated books"); // not the live account
     expect(text).toContain("4 open");
   });
 

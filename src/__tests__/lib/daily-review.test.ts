@@ -973,7 +973,7 @@ describe("tuningSignals", () => {
 
   it("stays quiet below the minimum sample", () => {
     const stats = summarizeStrategies(many(4, { exitReason: "TIME", realizedPnl: -10 }));
-    expect(tuningSignals(stats)).toEqual([]);
+    expect(tuningSignals(stats, DEFAULT_RISK_CONFIG)).toEqual([]);
   });
 
   it("flags time stops that mostly close losers", () => {
@@ -981,10 +981,12 @@ describe("tuningSignals", () => {
       ...many(9, { exitReason: "TIME", realizedPnl: -10 }),
       ...many(3, { exitReason: "TRAIL", realizedPnl: 40 }),
     ]);
-    const found = tuningSignals(stats);
+    const found = tuningSignals(stats, DEFAULT_RISK_CONFIG);
     const tune = found.find((f) => f.code === "TUNE_TIME_STOP");
     expect(tune?.severity).toBe("info");
     expect(tune?.refs?.knob).toBe("timeStopRuns");
+    // The limit is the setting, not the number of trades that hit it (9 here).
+    expect(tune?.detail).toContain(`${DEFAULT_RISK_CONFIG.timeStopRuns}-day time limit`);
   });
 
   it("flags a stop distance that dominates the exit mix", () => {
@@ -992,7 +994,7 @@ describe("tuningSignals", () => {
       ...many(10, { exitReason: "STOP", realizedPnl: -50 }),
       ...many(2, { exitReason: "TRAIL", realizedPnl: 60 }),
     ]);
-    const tune = tuningSignals(stats).find((f) => f.code === "TUNE_STOP_DISTANCE");
+    const tune = tuningSignals(stats, DEFAULT_RISK_CONFIG).find((f) => f.code === "TUNE_STOP_DISTANCE");
     expect(tune?.refs?.knob).toBe("atrStopMult");
   });
 
@@ -1001,7 +1003,7 @@ describe("tuningSignals", () => {
       ...many(3, { exitReason: "TRAIL", realizedPnl: 10 }),
       ...many(9, { exitReason: "STOP", realizedPnl: -50 }),
     ]);
-    expect(codes(tuningSignals(stats))).toContain("NEGATIVE_EXPECTANCY");
+    expect(codes(tuningSignals(stats, DEFAULT_RISK_CONFIG))).toContain("NEGATIVE_EXPECTANCY");
   });
 
   it("never raises anything above info — tuning is not a bug", () => {
@@ -1009,7 +1011,7 @@ describe("tuningSignals", () => {
       ...many(10, { exitReason: "STOP", realizedPnl: -50 }),
       ...many(2, { exitReason: "TRAIL", realizedPnl: 60 }),
     ]);
-    expect(tuningSignals(stats).every((f) => f.severity === "info")).toBe(true);
+    expect(tuningSignals(stats, DEFAULT_RISK_CONFIG).every((f) => f.severity === "info")).toBe(true);
   });
 });
 

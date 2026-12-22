@@ -114,6 +114,15 @@ export function sessionPriceSeries(
 }
 
 /**
+ * The part of a date-sorted series inside [from, to], both inclusive. Benchmarks go
+ * through this so they cover exactly the days the book traded: SPY used to be measured
+ * from the first estimate (2026-06-01) next to a book that began on 2026-06-15.
+ */
+export function withinWindow<T extends { date: string }>(series: T[], from: string, to: string): T[] {
+  return series.filter((p) => p.date >= from && p.date <= to);
+}
+
+/**
  * Join one stock's estimates to its price series and produce T+1-anchored,
  * net-of-cost forward returns at `horizonDays`.
  *

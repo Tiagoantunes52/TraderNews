@@ -473,6 +473,17 @@ describe("alpaca-trading client", () => {
       expect(points.map((p) => p.equity)).toEqual([100000, 100500]);
     });
 
+    it("getPortfolioHistory drops the zeros padding a range older than the account", async () => {
+      vi.stubGlobal(
+        "fetch",
+        vi.fn().mockResolvedValue(
+          jsonResponse({ timestamp: [1, 2, 3, 4, 5], equity: [0, 0, 100000, 0, 99500], base_value: 100000 })
+        )
+      );
+      const { points } = await getPortfolioHistory("1A");
+      expect(points.map((p) => p.equity)).toEqual([100000, 0, 99500]); // a later zero is real
+    });
+
     it("getPortfolioHistory honours custom period + timeframe", async () => {
       const mockFetch = vi.fn().mockResolvedValue(jsonResponse({ timestamp: [], equity: [] }));
       vi.stubGlobal("fetch", mockFetch);
@@ -512,6 +523,11 @@ describe("alpaca-trading client", () => {
       expect(mockFetch.mock.calls[1][0]).toBe(
         "https://paper-api.alpaca.markets/v2/account/activities/FILL?direction=desc&page_size=2&page_token=a2"
       );
+    });
+
+    it("carries the order id so partial fills can be grouped", async () => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(jsonResponse([{ ...fill("a1", "sell"), order_id: "o1" }])));
+      expect((await getAccountActivities())[0].orderId).toBe("o1");
     });
 
     it("stops after one request when the first page is short", async () => {

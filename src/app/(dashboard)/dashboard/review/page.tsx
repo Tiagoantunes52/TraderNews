@@ -88,7 +88,7 @@ function StrategyTable({ strategies }: { strategies: StrategyStats[] }) {
             <th className="py-2 text-right font-medium">Hit rate</th>
             <th className="py-2 text-right font-medium">Payoff</th>
             <th className="py-2 text-right font-medium">Avg hold</th>
-            <th className="py-2 text-right font-medium">Net P&amp;L</th>
+            <th className="py-2 text-right font-medium">Realized P&amp;L</th>
             <th className="py-2 text-left font-medium">Exit mix</th>
           </tr>
         </thead>
@@ -181,10 +181,10 @@ export default async function ReviewPage() {
           <div className="grid grid-cols-2 gap-4 sm:grid-cols-4 lg:grid-cols-7">
             <Stat label="Failures" value={String(report.summary.fails)} />
             <Stat label="Warnings" value={String(report.summary.warns)} />
-            <Stat label="Opened" value={String(report.summary.openedToday)} />
-            <Stat label="Closed" value={String(report.summary.closedToday)} />
-            <Stat label="Realized" value={money(report.summary.realizedToday)} />
-            <Stat label="Open now" value={String(report.summary.openPositions)} />
+            <Stat label="Opened" value={String(report.summary.openedToday)} hint="all simulated books" />
+            <Stat label="Closed" value={String(report.summary.closedToday)} hint="all simulated books" />
+            <Stat label="Realized" value={money(report.summary.realizedToday)} hint="all simulated books" />
+            <Stat label="Open now" value={String(report.summary.openPositions)} hint="all simulated books" />
             <Stat
               label="Decisions replayed"
               value={String(report.summary.replayed)}
@@ -232,7 +232,11 @@ export default async function ReviewPage() {
 
       <Card>
         <CardContent className="py-5">
-          <h2 className="mb-3 text-sm font-semibold">Books, by exit rung</h2>
+          <h2 className="mb-1 text-sm font-semibold">Books, by exit rung</h2>
+          <p className="text-muted-foreground mb-3 text-xs">
+            Simulated trades closed in the last {report.strategiesWindowDays ?? 90} days, before trading costs. The
+            Performance page covers each book&apos;s whole life, so its totals differ.
+          </p>
           <StrategyTable strategies={report.strategies} />
         </CardContent>
       </Card>

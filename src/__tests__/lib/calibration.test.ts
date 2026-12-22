@@ -13,6 +13,7 @@ import {
   costBpsForStock,
   etDayKey,
   sessionPriceSeries,
+  withinWindow,
   reliabilityDiagram,
   equityCurveReturns,
   portfolioMetrics,
@@ -295,6 +296,13 @@ describe("sessionPriceSeries", () => {
     ]);
     const obs = computeForwardReturns("X", [est("2026-11-19", 0.5, "BUY")], series, { horizonDays: 1 });
     expect(obs[0].rawReturn).toBeCloseTo(0.05, 10);
+  });
+});
+
+describe("withinWindow", () => {
+  it("cuts a benchmark to the book's own days, both ends included", () => {
+    const spy = prices([["2026-06-01", 757], ["2026-06-15", 753], ["2026-12-21", 731], ["2026-12-22", 735]]);
+    expect(withinWindow(spy, "2026-06-15", "2026-12-21").map((p) => p.price)).toEqual([753, 731]);
   });
 });
 

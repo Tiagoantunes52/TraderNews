@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from "vitest";
-import { formatDistanceToNow } from "@/lib/format-date";
+import { formatDistanceToNow, formatMarketDay } from "@/lib/format-date";
 
 const NOW = new Date("2026-01-01T12:00:00Z").getTime();
 
@@ -33,5 +33,12 @@ describe("formatDistanceToNow()", () => {
     vi.spyOn(Date, "now").mockReturnValue(NOW);
     expect(formatDistanceToNow(ago(24 * 60 * 60_000))).toBe("1d ago");
     expect(formatDistanceToNow(ago(7 * 24 * 60 * 60_000))).toBe("7d ago");
+  });
+});
+
+describe("formatMarketDay", () => {
+  it("names the New York session, whatever timezone the viewer is in", () => {
+    expect(formatMarketDay("2026-12-19T01:00:00.000Z")).toMatch(/18/); // Friday's close, 8pm EST
+    expect(formatMarketDay("2026-06-10T00:00:00.000Z")).toMatch(/9/); // 8pm EDT
   });
 });

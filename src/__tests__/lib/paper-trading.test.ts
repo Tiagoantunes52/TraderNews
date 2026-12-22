@@ -922,6 +922,21 @@ describe("realizedFromFills()", () => {
     expect(totalRealized).toBe(10);
   });
 
+  it("counts one order filled in pieces as one trade", () => {
+    const piece = (qty: number, price: number, time: string, orderId: string) => ({ ...sell("KLAC", qty, price, time), orderId });
+    const { trades, totalRealized } = realizedFromFills([
+      buy("KLAC", 10, 100, "t1"),
+      piece(1, 99, "t2", "o1"), // a loss on its own; the order as a whole won
+      piece(3, 103, "t3", "o1"),
+      piece(6, 95, "t4", "o2"),
+    ]);
+    expect(trades).toEqual([
+      { symbol: "KLAC", qty: 6, entryPrice: 100, exitPrice: 95, realizedPnl: -30, closedAt: "t4" },
+      { symbol: "KLAC", qty: 4, entryPrice: 100, exitPrice: 102, realizedPnl: 8, closedAt: "t3" },
+    ]);
+    expect(totalRealized).toBe(-22);
+  });
+
   it("handles fractional quantities", () => {
     const { totalRealized } = realizedFromFills([buy("F", 1.5, 10, "t1"), sell("F", 1.5, 12, "t2")]);
     expect(totalRealized).toBeCloseTo(3);
@@ -1350,6 +1365,17 @@ describe("averageDeployed() / returnOnCapitalPct() — measuring against the mon
     // Rows predating the column are unknown, not empty — averaging them in would halve
     // the denominator and double the reported return.
     expect(averageDeployed([{ deployed: null }, { deployed: 10000 }, {}])).toBe(10000);
+  });
+
+  it("leaves out days with nothing deployed", () => {
+    // SIM_INSIDER: one $1,000 position for 39 of 119 days, +$64.23. That is 6.4%, not 19.6%.
+    const snaps = [...Array(80).fill({ deployed: 0 }), ...Array(39).fill({ deployed: 1000 })];
+    expect(averageDeployed(snaps)).toBe(1000);
+    expect(returnOnCapitalPct(64.23, averageDeployed(snaps))).toBeCloseTo(6.4, 1);
+  });
+
+  it("is zero, not null, for a book known to have held nothing", () => {
+    expect(averageDeployed([{ deployed: 0 }, { deployed: 0 }])).toBe(0);
   });
 
   it("is null when nothing is known", () => {
