@@ -90,12 +90,13 @@ export async function runSentimentStage(opts: StageOptions = {}): Promise<BatchS
     select: {
       id: true,
       ticker: true,
+      name: true,
       sentiments: { where: { date: { gte: todayUTC }, failed: true }, select: { date: true } },
     },
   });
   const worklist = candidates
     .filter((s) => shouldAttemptSentiment(s.sentiments.map((r) => r.date), to))
-    .map(({ id, ticker }) => ({ id, ticker }));
+    .map(({ id, ticker, name }) => ({ id, ticker, name }));
 
   const outcome = await processWithBudget(
     worklist,
@@ -145,7 +146,13 @@ export async function runSentimentStage(opts: StageOptions = {}): Promise<BatchS
 
         let sentiment: SentimentResult;
         try {
-          sentiment = await analyzeSentiment(stock.ticker, uniqueArticles);
+          // Named for non-US listings only: US tickers are unambiguous to the model, and
+          // changing their prompt would move the scores the paper books trade on.
+          sentiment = await analyzeSentiment(
+            stock.ticker,
+            uniqueArticles,
+            stock.ticker.includes(".") ? stock.name : undefined
+          );
         } catch (e) {
           // Not a reading — recorded so retries stay bounded and the review can count
           // it. `score` is a required column, so it holds a placeholder 0 that no reader

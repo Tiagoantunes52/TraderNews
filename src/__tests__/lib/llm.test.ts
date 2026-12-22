@@ -1,5 +1,6 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi, afterEach } from "vitest";
 import {
+  analyzeSentiment,
   parseSentimentResponse,
   isRetriableLlmError,
   LlmHttpError,
@@ -184,5 +185,28 @@ describe("legacy fallback backfill", () => {
     const sql = readFileSync(`prisma/migrations/${dir}/migration.sql`, "utf8");
     const quoted = [...sql.matchAll(/'([^']+)'/g)].map((m) => m[1]);
     expect(new Set(quoted)).toEqual(new Set(LEGACY_FALLBACK_SUMMARIES));
+  });
+});
+
+describe("analyzeSentiment", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const promptFor = async (ticker: string, name?: string) => {
+    const fetchMock = vi.fn<(url: string, init: RequestInit) => Promise<Response>>(async () =>
+      Response.json({
+        choices: [{ message: { content: '{"overall_score":0,"confidence":0.5,"summary":"Quiet.","aspects":{}}' } }],
+      })
+    );
+    vi.stubGlobal("fetch", fetchMock);
+    await analyzeSentiment(ticker, [{ headline: "H", summary: null, publishedAt: new Date(), source: "S" }], name);
+    return JSON.parse(fetchMock.mock.calls[0][1].body as string).messages[1].content as string;
+  };
+
+  it("names the company when given one, so NVG.LS isn't read as Novartis", async () => {
+    expect(await promptFor("NVG.LS", "The Navigator Company")).toContain("Ticker: NVG.LS (The Navigator Company)\n");
+  });
+
+  it("leaves the prompt unchanged without a name", async () => {
+    expect(await promptFor("AAPL")).toContain("Ticker: AAPL\n");
   });
 });

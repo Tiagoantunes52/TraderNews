@@ -15,6 +15,7 @@ import { getAlpacaNews } from "@/lib/alpaca";
 import { getYahooRssNews } from "@/lib/yahoo-rss";
 import { getGoogleNews } from "@/lib/google-news";
 import { normalizeUrl, isHttpUrl } from "@/lib/normalize";
+import { mentionsCompany } from "@/lib/company-match";
 
 // `name` (company name) is needed by name-keyed sources like Google News; it's
 // optional so ticker-only callers/tests keep working.
@@ -243,7 +244,13 @@ export const alpacaSource: NewsSource = {
   },
 };
 
-/** Yahoo Finance RSS — free, keyless, any ticker globally. */
+/**
+ * Yahoo Finance RSS — free, keyless, any ticker globally.
+ *
+ * For non-US listings an item is kept only if it names the company: Yahoo fills the feed of
+ * a ticker it doesn't cover with unrelated stories (see company-match). US feeds are left
+ * alone; those are tagged properly and often cover a name without spelling it out.
+ */
 export const yahooRssSource: NewsSource = {
   name: "Yahoo RSS",
   configured: () => true,
@@ -256,6 +263,13 @@ export const yahooRssSource: NewsSource = {
         const news = await getYahooRssNews(stock.ticker);
         for (const a of news) {
           if (!a.url || !a.title) continue;
+          if (
+            isNonUsTicker(stock.ticker) &&
+            stock.name &&
+            !mentionsCompany(`${a.title} ${a.description ?? ""}`, stock.name)
+          ) {
+            continue;
+          }
           out.push(
             article({
               headline: a.title,

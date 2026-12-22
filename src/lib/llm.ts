@@ -197,7 +197,7 @@ Respond with ONLY a JSON object (no markdown, no prose) of this exact shape:
 }
 Only include aspects that the headlines actually touch on; omit the rest. Weights are how much each aspect drove your overall score and should reflect materiality.`;
 
-function buildUserPrompt(ticker: string, articles: SentimentArticle[]): string {
+function buildUserPrompt(ticker: string, articles: SentimentArticle[], companyName?: string): string {
   const lines = articles
     .map((a, i) => {
       const head = `${i + 1}. [${ageLabel(a.publishedAt)}]${tierLabel(a.source)} ${a.headline}`;
@@ -206,7 +206,8 @@ function buildUserPrompt(ticker: string, articles: SentimentArticle[]): string {
     })
     .join("\n");
 
-  return `Ticker: ${ticker}\n\nNews (headline, with summary where available):\n${lines}`;
+  const subject = companyName ? `${ticker} (${companyName})` : ticker;
+  return `Ticker: ${subject}\n\nNews (headline, with summary where available):\n${lines}`;
 }
 
 // Carries the HTTP status so the retry predicate can tell a transient 5xx from
@@ -262,11 +263,16 @@ async function callLlm(prompt: string): Promise<string> {
   }
 }
 
+/**
+ * `companyName` is for tickers the model can't be expected to know: given only "NVG.LS" it
+ * took the subject to be Novartis.
+ */
 export async function analyzeSentiment(
   ticker: string,
-  articles: SentimentArticle[]
+  articles: SentimentArticle[],
+  companyName?: string
 ): Promise<SentimentResult> {
-  const prompt = buildUserPrompt(ticker, articles);
+  const prompt = buildUserPrompt(ticker, articles, companyName);
 
   // One retry, but only for failures a retry can plausibly fix — see
   // isRetriableLlmError. Timeouts are rethrown immediately rather than doubled.

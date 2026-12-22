@@ -3,13 +3,16 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 // Only the Alpaca adapter's transport is mocked; the synthetic sources used by
 // the other suites don't touch the low-level modules.
 vi.mock("@/lib/alpaca", () => ({ getAlpacaNews: vi.fn() }));
+vi.mock("@/lib/yahoo-rss", () => ({ getYahooRssNews: vi.fn() }));
 
 import { getAlpacaNews } from "@/lib/alpaca";
+import { getYahooRssNews } from "@/lib/yahoo-rss";
 import {
   mergeArticles,
   aggregateNews,
   partialOrThrow,
   alpacaSource,
+  yahooRssSource,
   DEFAULT_SOURCES,
   type AggregatedArticle,
   type NewsSource,
@@ -233,5 +236,31 @@ describe("partialOrThrow (per-iteration adapter isolation)", () => {
 
   it("wraps a non-Error thrown value when re-throwing", () => {
     expect(() => partialOrThrow([], 1, "string failure")).toThrow("string failure");
+  });
+});
+
+describe("yahooRssSource", () => {
+  const item = (title: string, description: string | null = null) => ({
+    title,
+    description,
+    url: `https://x.com/${encodeURIComponent(title)}`,
+    publishedAt: new Date("2026-12-21T00:00:00Z"),
+  });
+  const headlines = async (stock: SourceStock) =>
+    (await yahooRssSource.fetch([stock], new Date("2026-12-15T00:00:00Z"))).map((a) => a.headline);
+
+  it("drops stories about another company from a non-US feed", async () => {
+    vi.mocked(getYahooRssNews).mockResolvedValue([
+      item("Novartis Suffers Setback Just Days After FDA Victory"),
+      item("Portuguese paper maker lifts output", "Navigator said on Monday it would..."),
+    ]);
+    expect(await headlines({ id: "1", ticker: "NVG.LS", name: "The Navigator Company" })).toEqual([
+      "Portuguese paper maker lifts output",
+    ]);
+  });
+
+  it("leaves US feeds alone, which often don't spell the name out", async () => {
+    vi.mocked(getYahooRssNews).mockResolvedValue([item("Chip stocks slide on export bill")]);
+    expect(await headlines({ id: "2", ticker: "AMD", name: "Advanced Micro Devices" })).toHaveLength(1);
   });
 });
