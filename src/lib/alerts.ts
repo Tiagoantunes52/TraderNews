@@ -9,6 +9,9 @@ export type AlertType =
   | "INSIDER_CLUSTER_BUY"
   | "INSIDER_FLOW_SHIFT"
   | "INSIDER_CSUITE_BUY"
+  | "INSIDER_LARGE_BUY"
+  | "FILING_RED_FLAG"
+  | "FILING_NOTICE"
   // Account / trading-health alerts (issue #56) — not tied to a single stock.
   | "ACCOUNT_DRAWDOWN"
   | "ORDER_FAILURES"
@@ -21,16 +24,18 @@ export type AlertDraft = {
   title: string;
   message: string;
   value: number | null;
+  url?: string; // source document, when there is one to link to
 };
 
 // The ONLY per-stock alert types emailed to watchers: open-market insider buys.
 // Every other per-stock alert (signal change, news spike, RSI extreme, and the
-// bidirectional insider flow-shift) is still detected and persisted — so it shows in
+// bidirectional insider flow-shift, 8-K filings) is still detected and persisted — so it shows in
 // the dashboard's "Recent alerts" feed — but proved low-signal as an inbox alert.
 // (Account / trading-health alerts are a separate admin path, unaffected by this.)
 export const EMAIL_ALLOWED_ALERT_TYPES: ReadonlySet<AlertType> = new Set<AlertType>([
   "INSIDER_CLUSTER_BUY",
   "INSIDER_CSUITE_BUY",
+  "INSIDER_LARGE_BUY",
 ]);
 
 export const VELOCITY_SPIKE_THRESHOLD = 2.5;

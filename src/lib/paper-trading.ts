@@ -136,7 +136,7 @@ export type RiskConfig = {
   entryScoreMax: number;
   minConfidence: number; // confidence floor for an entry (skips dust positions)
   riskPerTrade: number; // $ lost if the stop fires at confidence 1 — drives sizing
-  insiderHoldDays: number; // event-book fixed holding period (UTC days ≈ 40 trading days)
+  insiderHoldDays: number; // event-book fixed holding period (UTC days; 28 ≈ 20 trading days)
   insiderNotional: number; // $ per insider-event position (flat — no confidence weighting)
   brokerReentryRuns: number; // runs before the live book may re-enter a name it exited (0 = never)
   /**
@@ -177,7 +177,9 @@ export const DEFAULT_RISK_CONFIG: RiskConfig = {
   riskPerTrade: 80,
   // Insider event book (issue #57): ~40 trading days ≈ 56 calendar days, mid-range
   // of the research-backed 20–60-day drift window for insider cluster buys.
-  insiderHoldDays: 56,
+  // 28 calendar ≈ 20 trading days: where the backtested large-buy edge peaked
+  // (+2.4% excess at 20d, decaying to +1.5% by 60d). Was 56 (≈ 40 trading days).
+  insiderHoldDays: 28,
   insiderNotional: 1000,
   // 0 = drop the quant leg from the COMBINED entry decision (it stays in the exit).
   // See the field comment on RiskConfig for the evidence behind the split.
@@ -428,6 +430,48 @@ export function entryScoreFor(
     return scores.SENTIMENT;
   }
   return scores[source];
+}
+
+/**
+ * The SimPosition row for a fresh signal-driven entry.
+ *
+ * `entryScore` is the score the entry GATE read (`entryScoreFor`), not the strategy's own
+ * `score`. The two differ for COMBINED_RM when `combinedEntryUsesQuant` is 0, and until
+ * 2026-12-22 the combined score was stored: valid entries then read as below the deadband,
+ * and the review's exit replay judged DECAY on a score that had justified nothing.
+ */
+export function simEntryRow(e: {
+  strategy: Strategy;
+  stockId: string;
+  qty: number;
+  price: number;
+  score: number;
+  entryScore: number;
+  signal: string;
+  confidence: number;
+  atrPct: number | null;
+  at: Date;
+}) {
+  return {
+    stockId: e.stockId,
+    strategy: e.strategy,
+    status: "OPEN",
+    qty: e.qty,
+    entryDate: e.at,
+    entryPrice: e.price,
+    // Persist the confidence that actually sized the position.
+    confidence: e.confidence,
+    // The justification for the entry, frozen here: today's estimate row gets
+    // overwritten, so a later join can't recover what we acted on.
+    entrySignal: e.signal,
+    entryScore: e.entryScore,
+    lastMarkDate: e.at,
+    lastMarkPrice: e.price,
+    peakPrice: e.price,
+    // Freeze the entry-day ATR so exit distances never widen with a later volatility
+    // spike (only meaningful on the _RM books).
+    ...(STRATEGY_IS_RM[e.strategy] ? { entryAtrPct: e.atrPct } : {}),
+  };
 }
 
 /** Confidence-weighted notional ($). confidence is clamped to [0, 1] defensively. */

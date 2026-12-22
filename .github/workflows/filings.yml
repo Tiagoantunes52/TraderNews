@@ -1,0 +1,36 @@
+name: Filings Pipeline
+
+# SEC 8-K alerts. Companies file mostly just after the close and early in the morning,
+# so one run follows each. Kept apart from the news pipeline so an SEC outage can never
+# delay the trading stages. Re-running is free: a filing is only ever new once.
+on:
+  schedule:
+    - cron: "15 13 * * 1-5"   # before the US open (08:15 EST / 09:15 EDT)
+    - cron: "45 22 * * 1-5"   # after the US close (17:45 EST / 18:45 EDT)
+  workflow_dispatch:
+
+concurrency:
+  group: filings-pipeline
+  cancel-in-progress: false
+
+# Least privilege: this job only POSTs to $APP_URL (see insider.yml).
+permissions: {}
+
+jobs:
+  run-filings:
+    runs-on: ubuntu-latest
+    environment: Production
+    timeout-minutes: 10
+    env:
+      APP_URL: ${{ secrets.APP_URL }}
+      PIPELINE_SECRET: ${{ secrets.PIPELINE_SECRET }}
+      RUN_ID: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Run filings stage
+        run: |
+          if [ -z "$APP_URL" ] || [ -z "$PIPELINE_SECRET" ]; then
+            echo "ERROR: APP_URL or PIPELINE_SECRET secret is empty"; exit 1
+          fi
+          curl -fsS -X POST "$APP_URL/api/pipeline/filings" \
+            -H "x-pipeline-secret: $PIPELINE_SECRET" \
+            -H "x-pipeline-run-id: $RUN_ID"

@@ -13,6 +13,7 @@ import {
   reconcilePosition,
   reconcileRiskManaged,
   entryScoreFor,
+  simEntryRow,
   sessionsStale,
   stalenessScaledBuffer,
   planBrokerAction,
@@ -1026,6 +1027,53 @@ describe("planBrokerAction() — stop re-anchoring after the fill", () => {
 // research harness never measured when to leave, and the paired book evidence
 // (4-0 on discordant pairs) points the other way for the exit. So quant leaves the
 // entry gate and stays in the exit path, and these tests pin that split.
+
+describe("simEntryRow()", () => {
+  const at = new Date("2026-11-27T17:30:00Z");
+  // MA on 2026-11-27: entered on sentiment 0.5 while the combined read was 0.211.
+  const scores = { SENTIMENT: 0.5, QUANT: -0.4, COMBINED: 0.211 };
+  const cfg: RiskConfig = { ...DEFAULT_RISK_CONFIG, combinedEntryUsesQuant: 0 };
+  const entry = {
+    strategy: "COMBINED_RM" as const,
+    stockId: "ma",
+    qty: 1.4,
+    price: 668.5,
+    score: scores.COMBINED,
+    entryScore: entryScoreFor("COMBINED_RM", scores, cfg)!,
+    signal: "BUY",
+    confidence: 0.8,
+    atrPct: 1.7,
+    at,
+  };
+
+  it("stores the score the gate passed on, not the combined score", () => {
+    const row = simEntryRow(entry);
+    expect(row.entryScore).toBe(0.5);
+    expect(row.entryScore).toBeGreaterThan(cfg.entryScoreMin);
+  });
+
+  it("opens the position marked at its entry", () => {
+    expect(simEntryRow(entry)).toEqual({
+      stockId: "ma",
+      strategy: "COMBINED_RM",
+      status: "OPEN",
+      qty: 1.4,
+      entryDate: at,
+      entryPrice: 668.5,
+      confidence: 0.8,
+      entrySignal: "BUY",
+      entryScore: 0.5,
+      lastMarkDate: at,
+      lastMarkPrice: 668.5,
+      peakPrice: 668.5,
+      entryAtrPct: 1.7,
+    });
+  });
+
+  it("freezes the entry ATR only on the risk-managed books", () => {
+    expect(simEntryRow({ ...entry, strategy: "COMBINED" })).not.toHaveProperty("entryAtrPct");
+  });
+});
 
 describe("entryScoreFor()", () => {
   const off: RiskConfig = { ...DEFAULT_RISK_CONFIG, combinedEntryUsesQuant: 0 };
