@@ -2,7 +2,7 @@
 //
 // Yahoo's RSS feed answers for tickers it has no news for with whatever it likes: for
 // NVG.LS (The Navigator Company) it served Novartis stories, 0 of 20 about Navigator, and
-// they were scored as Navigator's sentiment on about 25 days (2026-09 → 2026-12). SEM.LS,
+// they were scored as Navigator's sentiment on 30 days (2026-09 → 2026-12). SEM.LS,
 // SON.LS, COR.LS, IBS.LS and NTGY.MC get the same treatment. A ticker-keyed feed therefore
 // can't be trusted on its own for non-US listings; the text has to name the company.
 
