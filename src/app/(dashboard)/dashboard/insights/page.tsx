@@ -235,7 +235,15 @@ export default async function WatchlistInsightsPage() {
                   return (
                     <div key={a.id} className="flex items-start justify-between gap-3 text-sm">
                       <div className="min-w-0">
-                        <p className="font-medium leading-snug">{a.title}</p>
+                        <p className="font-medium leading-snug">
+                          {a.url ? (
+                            <a href={a.url} target="_blank" rel="noopener noreferrer" className="hover:underline">
+                              {a.title}
+                            </a>
+                          ) : (
+                            a.title
+                          )}
+                        </p>
                         <p className="text-xs text-muted-foreground leading-snug">{a.message}</p>
                       </div>
                       <div className="shrink-0 text-right">

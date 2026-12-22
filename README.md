@@ -60,6 +60,7 @@ Work is split into small, resumable **stages**, each exposed as a serverless rou
 |---|---|
 | `pipeline.yml` (every ~3h) | `news → sentiment → quant → estimate → paper`, plus `calibrate` |
 | `insider.yml` | `insider`, `congress`, `private-companies` |
+| `filings.yml` (weekdays, before the open and after the close) | `filings`: SEC 8-K alerts, dashboard only |
 | `review.yml` | `review` (backup trigger — see below) |
 
 Each stage:
@@ -74,7 +75,7 @@ Each stage:
 **Time-critical triggers run on Supabase pg_cron, not GitHub Actions.** GH cron drift (+69 min observed on 2026-07-02) can miss a 30-minute trade window entirely, and fixed UTC entries can't hit early-close days. So the **paper** stage's primary trigger is a pg_cron tick every 5 min, 16:00–21:59 UTC weekdays, and the **review**'s is `daily-review-tick`; both stages self-gate to the right window using the broker calendar. The GH entries (`pipeline.yml` near-close runs, `review.yml`) remain as backup — idempotency makes the overlap safe.
 
 ### Data model
-Analysis is **global per stock**, not per user: a single `Stock` row (unique by ticker) carries all of its `Sentiment`, `QuantAnalysis`, `StockEstimate`, insider, and congress data. `UserStock` simply links a user to a shared stock, and the pipeline runs over the **union of every watchlist**. So a second user who watches an already-tracked ticker inherits its full history immediately. Core models: `Stock`, `Article` / `ArticleStock`, `Sentiment`, `QuantAnalysis`, `StockEstimate`, `Alert`, `EtfProfile`, `InsiderTransaction` / `InsiderSummary`, `CongressTrade`, `PrivateCompany` / `PrivateCompanyArticle`, `PaperOrder` / `SimPosition` / `PaperEquitySnapshot`, `CalibrationSnapshot`, `DailyReview`, `PipelineLease`, plus `User`, `Invitation`, `UserStock`, `Market` / `UserMarket`, `AppSetting`.
+Analysis is **global per stock**, not per user: a single `Stock` row (unique by ticker) carries all of its `Sentiment`, `QuantAnalysis`, `StockEstimate`, insider, and congress data. `UserStock` simply links a user to a shared stock, and the pipeline runs over the **union of every watchlist**. So a second user who watches an already-tracked ticker inherits its full history immediately. Core models: `Stock`, `Article` / `ArticleStock`, `Sentiment`, `QuantAnalysis`, `StockEstimate`, `Alert`, `EtfProfile`, `InsiderTransaction` / `InsiderSummary`, `CongressTrade`, `Filing`, `PrivateCompany` / `PrivateCompanyArticle`, `PaperOrder` / `SimPosition` / `PaperEquitySnapshot`, `CalibrationSnapshot`, `DailyReview`, `PipelineLease`, plus `User`, `Invitation`, `UserStock`, `Market` / `UserMarket`, `AppSetting`.
 
 ### Auth & access
 **Clerk** handles auth; sign-up is **invitation-gated** (`Invitation`), and an **admin** role gates operator views (the Performance dashboard and Admin page). All tables ship with **Row Level Security enabled / no policies** — the app connects as the Postgres role (which bypasses RLS), so RLS exists to deny Supabase's Data API by default.
@@ -161,7 +162,7 @@ src/
     (dashboard)/dashboard/   # News, Markets, Watchlist, Sentiment, Insider, Private companies,
                              # Analysis, Insights, Portfolio, Performance, Review, Calibration,
                              # Settings, Admin, stocks/[ticker]
-    api/pipeline/<stage>/    # news · sentiment · quant · estimate · paper · calibrate · insider
+    api/pipeline/<stage>/    # news · sentiment · quant · estimate · paper · calibrate · insider · filings
                              # congress · private-companies · review · run · trigger
     api/...                  # watchlist, stocks/search, settings, admin, markets
   lib/                       # pipeline + domain logic (see below)
@@ -170,7 +171,7 @@ src/
 prisma/                      # schema.prisma + migrations (incl. the pg_cron jobs) + seed
 scripts/                     # db seed, promote-admin, local pipeline debug, alpaca smoke test
 strategy_diagrams/           # Excalidraw decision trees for the trading strategy
-.github/workflows/           # ci · pipeline · insider · review · improve
+.github/workflows/           # ci · pipeline · insider · filings · review · improve
 ```
 
 Key `src/lib` modules: `pipeline/` (stage orchestration), `indicators.ts` (quant), `llm.ts` + `sentiment-blend.ts` (LLM sentiment), `signals.ts` (estimate), `news-sources.ts` / `price-sources.ts` (source adapters), `paper-trading.ts` + `portfolio-risk.ts` + `trading-config.ts` + `alpaca-trading.ts` (the trading strategy), `calibration.ts` + `confidence-calibration.ts` (does confidence mean anything), `daily-review.ts` + `review-interpret.ts` (self-audit), `insider-*` / `edgar.ts` / `congress-trades.ts` / `private-companies.ts` (ownership + pre-IPO data), `alerts.ts` + `email.ts`, `rate-limit.ts`, `logger.ts` + `observability.ts`.

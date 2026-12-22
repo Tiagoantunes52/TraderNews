@@ -63,6 +63,7 @@ model Stock {
   insiderTransactions InsiderTransaction[]
   insiderSummaries    InsiderSummary[]
   congressTrades      CongressTrade[]
+  filings             Filing[]
   paperOrders         PaperOrder[]
   simPositions        SimPosition[]
   priceBars           PriceBar[]
@@ -253,10 +254,11 @@ model Alert {
   // Nullable: account/trading-health alerts (issue #56) carry no ticker.
   stock     Stock?   @relation(fields: [stockId], references: [id], onDelete: Cascade)
   stockId   String?
-  type      String // Stock: SIGNAL_CHANGE | VELOCITY_SPIKE | RSI_EXTREME | INSIDER_CLUSTER_BUY | INSIDER_FLOW_SHIFT | INSIDER_CSUITE_BUY. Account: ACCOUNT_DRAWDOWN | ORDER_FAILURES | BROKER_UNREACHABLE | STALE_PIPELINE
+  type      String // Stock: SIGNAL_CHANGE | VELOCITY_SPIKE | RSI_EXTREME | INSIDER_CLUSTER_BUY | INSIDER_FLOW_SHIFT | INSIDER_CSUITE_BUY | INSIDER_LARGE_BUY | FILING_RED_FLAG | FILING_NOTICE. Account: ACCOUNT_DRAWDOWN | ORDER_FAILURES | BROKER_UNREACHABLE | STALE_PIPELINE
   title     String
   message   String
   value     Float?
+  url       String? // source document, when the alert is about one (8-K filings)
   createdAt DateTime @default(now())
 
   @@index([stockId, createdAt])
@@ -371,6 +373,25 @@ model CongressTrade {
   createdAt       DateTime @default(now())
 
   @@index([stockId, transactionDate])
+}
+
+// SEC 8-K filings (material events) for watched US stocks. EVERY 8-K in the window is
+// stored, not just the ones that alert, so item codes can be measured against price
+// history before anything is allowed to score or trade on them.
+model Filing {
+  id         String   @id @default(cuid())
+  stock      Stock    @relation(fields: [stockId], references: [id], onDelete: Cascade)
+  stockId    String
+  accession  String // SEC accession number
+  form       String // 8-K | 8-K/A
+  items      String[] // item codes, e.g. ["5.02", "9.01"]
+  acceptedAt DateTime // when EDGAR accepted it: the moment it became public
+  url        String
+  createdAt  DateTime @default(now())
+
+  // Per stock, not global: share classes (GOOG/GOOGL) have one filer, so one accession.
+  @@unique([stockId, accession])
+  @@index([stockId, acceptedAt])
 }
 
 // Signal-performance tracking (issue #14). The app acts on its own daily signals

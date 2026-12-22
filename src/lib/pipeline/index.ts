@@ -1,5 +1,5 @@
 // The data pipeline, one module per stage (news → sentiment → quant → estimate →
-// paper, plus insider + congress on their own workflow). Cross-stage plumbing
+// paper, plus insider + congress and filings on their own workflows). Cross-stage plumbing
 // (budgets, worklist scopes, alert fan-out) lives in ./shared. This barrel is the
 // public surface: existing imports from "@/lib/pipeline" resolve here unchanged.
 import { runNewsStage } from "./news";
@@ -15,6 +15,7 @@ export { runQuantStage } from "./quant";
 export { runEstimateStage } from "./estimate";
 export { runInsiderStage } from "./insider";
 export { runCongressStage, type CongressStageResult } from "./congress";
+export { runFilingsStage, type FilingsStageResult } from "./filings";
 export { runPaperStage, type PaperStageResult } from "./paper";
 export { runReviewStage, type ReviewStageResult } from "./review";
 export { type BatchStageResult, type StageOptions } from "./shared";

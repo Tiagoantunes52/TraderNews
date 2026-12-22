@@ -44,6 +44,7 @@ export async function processAlerts(pending: PendingAlert[]): Promise<{ count: n
       title: p.draft.title,
       message: p.draft.message,
       value: p.draft.value,
+      url: p.draft.url ?? null,
     })),
   });
 

@@ -1,4 +1,4 @@
-// SEC EDGAR client + Form 4 (insider ownership) parser.
+// SEC EDGAR client: Form 4 (insider ownership) parser + 8-K (material event) list.
 //
 // Free and keyless, but the SEC REQUIRES a descriptive User-Agent (it 403s
 // without one) and asks for <10 req/s. We resolve ticker→CIK once (cached), list
@@ -62,6 +62,48 @@ export async function getForm4Filings(cik10: string, since: Date): Promise<Form4
     out.push({ accession: String(r.accessionNumber[i]), filingDate, rawDoc });
   }
   return out;
+}
+
+export type EightKFiling = {
+  accession: string;
+  form: string; // 8-K | 8-K/A
+  items: string[]; // item codes, e.g. ["5.02", "9.01"]
+  acceptedAt: Date;
+  url: string;
+};
+
+/** Pick the 8-Ks accepted on/after `since` out of a submissions "recent" block. Pure. */
+export function parse8KFilings(
+  recent: Record<string, unknown[]> | undefined,
+  cik10: string,
+  since: Date
+): EightKFiling[] {
+  if (!recent || !Array.isArray(recent.form)) return [];
+  const out: EightKFiling[] = [];
+  for (let i = 0; i < recent.form.length; i++) {
+    const form = String(recent.form[i]);
+    if (form !== "8-K" && form !== "8-K/A") continue;
+    const accession = String(recent.accessionNumber?.[i] ?? "");
+    const acceptedAt = new Date(String(recent.acceptanceDateTime?.[i] || recent.filingDate?.[i] || ""));
+    if (!accession || Number.isNaN(acceptedAt.getTime()) || acceptedAt < since) continue;
+    const items = String(recent.items?.[i] ?? "")
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
+    // No primaryDocument (old/paper filings) → the folder URL still lists the filing.
+    const doc = String(recent.primaryDocument?.[i] ?? "");
+    const url = `https://www.sec.gov/Archives/edgar/data/${Number(cik10)}/${accession.replace(/-/g, "")}/${doc}`;
+    out.push({ accession, form, items, acceptedAt, url });
+  }
+  return out;
+}
+
+/** Recent 8-K filings for a CIK, accepted on/after `since`. One request per company. */
+export async function get8KFilings(cik10: string, since: Date): Promise<EightKFiling[]> {
+  const res = await secGet(`https://data.sec.gov/submissions/CIK${cik10}.json`);
+  if (!res.ok) throw new Error(`SEC submissions ${res.status}`);
+  const data = (await res.json()) as { filings?: { recent?: Record<string, unknown[]> } };
+  return parse8KFilings(data.filings?.recent, cik10, since);
 }
 
 export async function fetchForm4Xml(cik10: string, accession: string, rawDoc: string): Promise<string> {
