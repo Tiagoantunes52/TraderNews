@@ -477,7 +477,7 @@ model SimPosition {
   // audits against them; before they existed the reason was discarded, so rows
   // predating this are null and the review treats null as "pre-instrumentation".
   entrySignal String? // scoreToSignal label at entry (BUY | STRONG_BUY)
-  entryScore  Float? // this strategy's source score at entry (drives the decay audit)
+  entryScore  Float? // score the entry gate read, see simEntryRow (drives the decay audit)
   exitReason  String? // STOP | TRAIL | SIGNAL | DECAY | TIME | HOLD_EXPIRY
 
   // Risk-managed (_RM) overlay state; null/0 on the pure books that don't use it.

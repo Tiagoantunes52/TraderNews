@@ -432,6 +432,48 @@ export function entryScoreFor(
   return scores[source];
 }
 
+/**
+ * The SimPosition row for a fresh signal-driven entry.
+ *
+ * `entryScore` is the score the entry GATE read (`entryScoreFor`), not the strategy's own
+ * `score`. The two differ for COMBINED_RM when `combinedEntryUsesQuant` is 0, and until
+ * 2026-12-22 the combined score was stored: valid entries then read as below the deadband,
+ * and the review's exit replay judged DECAY on a score that had justified nothing.
+ */
+export function simEntryRow(e: {
+  strategy: Strategy;
+  stockId: string;
+  qty: number;
+  price: number;
+  score: number;
+  entryScore: number;
+  signal: string;
+  confidence: number;
+  atrPct: number | null;
+  at: Date;
+}) {
+  return {
+    stockId: e.stockId,
+    strategy: e.strategy,
+    status: "OPEN",
+    qty: e.qty,
+    entryDate: e.at,
+    entryPrice: e.price,
+    // Persist the confidence that actually sized the position.
+    confidence: e.confidence,
+    // The justification for the entry, frozen here: today's estimate row gets
+    // overwritten, so a later join can't recover what we acted on.
+    entrySignal: e.signal,
+    entryScore: e.entryScore,
+    lastMarkDate: e.at,
+    lastMarkPrice: e.price,
+    peakPrice: e.price,
+    // Freeze the entry-day ATR so exit distances never widen with a later volatility
+    // spike (only meaningful on the _RM books).
+    ...(STRATEGY_IS_RM[e.strategy] ? { entryAtrPct: e.atrPct } : {}),
+  };
+}
+
 /** Confidence-weighted notional ($). confidence is clamped to [0, 1] defensively. */
 export function confidenceNotional(confidence: number, base = BASE_NOTIONAL): number {
   return base * Math.max(0, Math.min(1, confidence));

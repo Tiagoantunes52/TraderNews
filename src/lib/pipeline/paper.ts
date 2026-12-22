@@ -17,6 +17,7 @@ import {
   STRATEGY_BOOK,
   STRATEGY_SOURCE,
   entryScoreFor,
+  simEntryRow,
   STRATEGY_IS_RM,
   reconcilePosition,
   reconcileRiskManaged,
@@ -396,7 +397,8 @@ async function runPaperStageLocked(): Promise<PaperStageResult> {
     ticker: string;
     qty: number;
     price: number;
-    score: number;
+    score: number; // ranks the candidate for a slot
+    entryScore: number; // what the entry gate read; this is what gets stored
     signal: ReturnType<typeof scoreToSignal>;
     confidence: number;
     atrPct: number | null;
@@ -671,6 +673,7 @@ async function runPaperStageLocked(): Promise<PaperStageResult> {
           qty: action.qty,
           price: action.price,
           score,
+          entryScore,
           signal,
           confidence: decisionConfidence,
           atrPct,
@@ -698,26 +701,18 @@ async function runPaperStageLocked(): Promise<PaperStageResult> {
       try {
         if (action.type === "OPEN") {
           await db.simPosition.create({
-            data: {
-              stockId: est.stockId,
+            data: simEntryRow({
               strategy,
-              status: "OPEN",
+              stockId: est.stockId,
               qty: action.qty,
-              entryDate: to,
-              entryPrice: action.price,
-              // Persist the confidence that actually sized the position.
+              price: action.price,
+              score,
+              entryScore,
+              signal,
               confidence: decisionConfidence,
-              // The justification for the entry, frozen here: today's estimate row
-              // gets overwritten, so a later join can't recover what we acted on.
-              entrySignal: signal,
-              entryScore: score,
-              lastMarkDate: to,
-              lastMarkPrice: action.price,
-              peakPrice: action.price,
-              // Freeze the entry-day ATR so exit distances never widen with a
-              // later volatility spike (only meaningful on the _RM books).
-              ...(STRATEGY_IS_RM[strategy] ? { entryAtrPct: atrPct } : {}),
-            },
+              atrPct,
+              at: to,
+            }),
           });
           simOpened++;
         } else if (action.type === "CLOSE" && open) {
@@ -803,28 +798,7 @@ async function runPaperStageLocked(): Promise<PaperStageResult> {
     }
 
     try {
-      await db.simPosition.create({
-        data: {
-          stockId: entry.stockId,
-          strategy: entry.strategy,
-          status: "OPEN",
-          qty: entry.qty,
-          entryDate: to,
-          entryPrice: entry.price,
-          // Persist the confidence that actually sized the position.
-          confidence: entry.confidence,
-          // The justification for the entry, frozen here: today's estimate row gets
-          // overwritten, so a later join can't recover what we acted on.
-          entrySignal: entry.signal,
-          entryScore: entry.score,
-          lastMarkDate: to,
-          lastMarkPrice: entry.price,
-          peakPrice: entry.price,
-          // Freeze the entry-day ATR so exit distances never widen with a later
-          // volatility spike.
-          entryAtrPct: entry.atrPct,
-        },
-      });
+      await db.simPosition.create({ data: simEntryRow({ ...entry, at: to }) });
       simOpened++;
     } catch (e) {
       errors.push(`Sim ${entry.strategy} failed for ${entry.ticker}: ${String(e)}`);
