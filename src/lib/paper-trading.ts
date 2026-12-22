@@ -1047,6 +1047,10 @@ export function deployedCapital(open: { qty: number; entryPrice: number }[]): nu
  * concurrent names at ~$40k until the 12-position cap landed on 2026-07-20, then ~$10k
  * after: one number, two entirely different books.
  *
+ * Days with nothing deployed are left out: idle days earned nothing and risked nothing,
+ * so averaging them in shrinks the denominator and inflates the return. SIM_INSIDER held
+ * one $1,000 position for 39 of 119 days and its 6.4% gain was reported as 19.6%.
+ *
  * Null when no snapshot carries a figure — rows written before the column existed, and
  * the live ALPACA book, whose deployed capital lives at the broker rather than in
  * SimPosition. Null means "unknown" and must never be read as zero.
@@ -1054,7 +1058,8 @@ export function deployedCapital(open: { qty: number; entryPrice: number }[]): nu
 export function averageDeployed(snapshots: { deployed?: number | null }[]): number | null {
   const known = snapshots.map((s) => s.deployed).filter((v): v is number => v != null);
   if (known.length === 0) return null;
-  return known.reduce((a, b) => a + b, 0) / known.length;
+  const held = known.filter((v) => v > 0);
+  return held.length > 0 ? held.reduce((a, b) => a + b, 0) / held.length : 0;
 }
 
 /**
@@ -1077,7 +1082,15 @@ export function returnOnCapitalPct(pnl: number, avgDeployed: number | null): num
 // but no "closed position with realized P&L". So reconstruct realized P&L by
 // FIFO-matching each sell fill against the prior buy fills for that symbol. Pure +
 // unit-tested; the page feeds it /v2/account/activities (see getAccountActivities).
-export type Fill = { symbol: string; side: "buy" | "sell"; qty: number; price: number; time: string };
+export type Fill = {
+  symbol: string;
+  side: "buy" | "sell";
+  qty: number;
+  price: number;
+  time: string;
+  /** Groups the partial fills of one order. Absent → each fill stands alone. */
+  orderId?: string;
+};
 export type ClosedTrade = {
   symbol: string;
   qty: number;
@@ -1087,6 +1100,11 @@ export type ClosedTrade = {
   closedAt: string;
 };
 
+/**
+ * One trade per sell ORDER, not per fill: the broker fills one exit in several pieces, and
+ * counting pieces reported 290 closed trades for 167 exits (2026-12-22). The realized total
+ * is the same either way; the count and the win rate are not.
+ */
 export function realizedFromFills(fills: Fill[]): { trades: ClosedTrade[]; totalRealized: number } {
   const bySymbol = new Map<string, Fill[]>();
   for (const f of fills) {
@@ -1096,6 +1114,7 @@ export function realizedFromFills(fills: Fill[]): { trades: ClosedTrade[]; total
   }
 
   const trades: ClosedTrade[] = [];
+  const tradeByOrder = new Map<string, ClosedTrade>();
   let totalRealized = 0;
   for (const [symbol, arr] of bySymbol) {
     const chrono = [...arr].sort((a, b) => a.time.localeCompare(b.time));
@@ -1120,8 +1139,20 @@ export function realizedFromFills(fills: Fill[]): { trades: ClosedTrade[]; total
       }
       if (matchedQty > 1e-9) {
         const realizedPnl = matchedQty * f.price - costBasis;
-        trades.push({ symbol, qty: matchedQty, entryPrice: costBasis / matchedQty, exitPrice: f.price, realizedPnl, closedAt: f.time });
         totalRealized += realizedPnl;
+        const prior = f.orderId ? tradeByOrder.get(f.orderId) : undefined;
+        if (prior) {
+          const qty = prior.qty + matchedQty;
+          prior.entryPrice = (prior.entryPrice * prior.qty + costBasis) / qty;
+          prior.exitPrice = (prior.exitPrice * prior.qty + f.price * matchedQty) / qty;
+          prior.qty = qty;
+          prior.realizedPnl += realizedPnl;
+          prior.closedAt = f.time; // chronological, so this is the latest piece
+        } else {
+          const trade = { symbol, qty: matchedQty, entryPrice: costBasis / matchedQty, exitPrice: f.price, realizedPnl, closedAt: f.time };
+          trades.push(trade);
+          if (f.orderId) tradeByOrder.set(f.orderId, trade);
+        }
       }
       // A sell with no matching buy (its entry predates the fetched window) is left
       // unmatched — its realized P&L just isn't shown.

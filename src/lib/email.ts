@@ -134,7 +134,7 @@ export function buildReviewEmail(report: {
   const money = (v: number) => `${v < 0 ? "−" : ""}$${Math.abs(v).toFixed(2)}`;
   const activity = `${summary.openedToday} opened · ${summary.closedToday} closed · ${money(
     summary.realizedToday
-  )} realized · ${summary.openPositions} open`;
+  )} realized · ${summary.openPositions} open (all simulated books)`;
 
   // Only the actionable severities go in the body; the tuning notes are numerous
   // and belong in the dashboard, not in a mail that must stay skimmable.

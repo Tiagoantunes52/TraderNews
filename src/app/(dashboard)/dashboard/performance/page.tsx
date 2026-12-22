@@ -23,6 +23,8 @@ const PERF_HINTS = {
     "Positions that have been fully exited. Their profit/loss is locked in (realized).",
   open:
     "Positions still held. Their gain/loss is on paper (unrealized) and moves with the price until exit.",
+  closedAlpaca:
+    "One per sell order, however many pieces the broker filled it in.",
   win:
     "Win rate — the share of closed positions that ended profitable.",
   realized:
@@ -30,11 +32,11 @@ const PERF_HINTS = {
   unrealized:
     "Paper profit/loss on still-open positions at the latest mark. This is the bridge to the cards: card equity = starting cash + realized + unrealized.",
   returnOnCapital:
-    "Profit and loss as a share of the capital that actually earned it — the book's average deployed capital across its daily snapshots, not its notional starting cash. This is the figure that says something about the strategy. Averaged over the book's life because deployed capital moves a lot: a book that ran 80 names and now runs 12 has to be measured against both.",
+    "Profit and loss as a share of the capital that actually earned it — the book's average deployed capital on the days it held anything, not its notional starting cash. This is the figure that says something about the strategy. Averaged over the book's life because deployed capital moves a lot: a book that ran 80 names and now runs 12 has to be measured against both.",
   returnPct:
     "Change in the book's equity since it started, as a %. Kept for continuity, but the denominator is the full notional starting cash, which nothing in the sim ever constrains anything against — sizing reads confidence and stop distance, never the balance. A book deploying a tenth of its notional shows roughly a tenth of what its positions earned, which is why it is the secondary figure here.",
   deployed:
-    "Average capital at work across the book's daily snapshots, with the latest reading alongside. The gap between this and the book's notional is cash that was never invested.",
+    "Average capital at work on the days the book held anything, with the latest reading alongside. The gap between this and the book's notional is cash that was never invested.",
 } as const;
 
 export const metadata = { title: "Signal Performance — TraderNews" };
@@ -556,7 +558,9 @@ export default async function PerformancePage() {
         <Card className="rounded-2xl">
           <CardContent className="p-4 sm:p-6">
             <div className="flex items-center justify-between mb-3">
-              <p className="text-sm font-medium">Closed Alpaca trades</p>
+              <p className="text-sm font-medium">
+                <Hint text={PERF_HINTS.closedAlpaca} className={HINT_TEXT}>Closed Alpaca trades</Hint>
+              </p>
               {alpacaClosed.trades.length > 0 && (
                 <span
                   className={`text-xs font-medium tabular-nums ${

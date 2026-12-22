@@ -319,7 +319,10 @@ export default async function CalibrationPage() {
         <CardContent className="p-4 sm:p-6">
           <p className="text-sm font-medium mb-3">
             Gated book vs SPY{" "}
-            <span className="text-xs text-muted-foreground font-normal">({report.gatedBook.replace("SIM_", "")})</span>
+            <span className="text-xs text-muted-foreground font-normal">
+              ({report.gatedBook.replace("SIM_", "")}
+              {report.comparison && `, both ${report.comparison.from} to ${report.comparison.to}`})
+            </span>
           </p>
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3 text-sm">
             <Metric label="Sharpe" hint={HINTS.sharpe} value={num(report.book?.sharpe ?? null)} valueClass={tone(report.book?.sharpe ?? null)} />

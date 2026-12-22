@@ -1369,7 +1369,7 @@ const MIN_RUNG_SAMPLE = 8;
  * knob, never bugs. Each one names the knob and the evidence so the agent reading
  * the report can propose a specific value instead of a vague direction.
  */
-export function tuningSignals(stats: StrategyStats[]): Finding[] {
+export function tuningSignals(stats: StrategyStats[], cfg: Pick<RiskConfig, "timeStopRuns">): Finding[] {
   const out: Finding[] = [];
   for (const s of stats) {
     if (s.closed < MIN_RUNG_SAMPLE) continue;
@@ -1384,7 +1384,7 @@ export function tuningSignals(stats: StrategyStats[]): Finding[] {
             "info",
             "TUNE_TIME_STOP",
             `${s.strategy}: time stops are mostly closing losers (${pct(bucket.hitRate)} win rate over ${bucket.count} trades)`,
-            `Dead money is being held to the ${bucket.count}-trade time limit and then released at a loss. A shorter timeStopRuns or a wider timeStopBandPct would recycle that capital sooner. Net ${money(bucket.totalPnl)} from this rung.`,
+            `Dead money is being held to the ${cfg.timeStopRuns}-day time limit and then released at a loss. A shorter timeStopRuns or a wider timeStopBandPct would recycle that capital sooner. Net ${money(bucket.totalPnl)} from this rung.`,
             { strategy: s.strategy, knob: "timeStopRuns", rungCount: bucket.count, rungHitRate: bucket.hitRate }
           )
         );
@@ -1464,6 +1464,8 @@ export type DailyReviewReport = {
   };
   findings: Finding[];
   strategies: StrategyStats[];
+  /** Days of closed trades `strategies` covers. Absent on reports before 2026-12-22 (90). */
+  strategiesWindowDays?: number;
   books: { book: string; equity: number; realizedPnl: number; unrealizedPnl: number; openPositions: number; dayChange: number | null }[];
   notes: string[];
 };

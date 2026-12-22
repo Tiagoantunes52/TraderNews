@@ -483,7 +483,7 @@ export async function runReviewStage(): Promise<ReviewStageResult> {
         exitDate: t.exitDate!,
       }));
     strategies = summarizeStrategies(trades);
-    findings.push(...tuningSignals(strategies));
+    findings.push(...tuningSignals(strategies, cfg));
     if (trades.length === 0) {
       notes.push(`No positions have closed in the last ${TUNING_LOOKBACK_DAYS} days, so there are no tuning signals yet.`);
     }
@@ -663,6 +663,7 @@ export async function runReviewStage(): Promise<ReviewStageResult> {
     },
     findings: ranked,
     strategies,
+    strategiesWindowDays: TUNING_LOOKBACK_DAYS,
     books,
     notes,
   };

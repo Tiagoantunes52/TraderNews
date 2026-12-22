@@ -21,6 +21,7 @@ import {
   costBpsForStock,
   etDayKey,
   sessionPriceSeries,
+  withinWindow,
   evaluateGate,
   selectGatedBook,
   type EstimatePoint,
@@ -70,6 +71,9 @@ export type CalibrationReport = {
   closedTrades: number;
   book: PortfolioMetrics | null;
   spy: { totalReturn: number | null; maxDrawdown: number | null; available: boolean };
+  // The days the book, SPY and the watchlist are all measured over. Optional: snapshots
+  // stored before 2026-12-22 don't carry it.
+  comparison?: { from: string; to: string } | null;
   // Equal-weight buy-and-hold of the watchlist — isolates timing skill from ticker selection.
   watchlistReturn: number | null;
   // Concentration: how many independent bets the watchlist really is.
@@ -257,10 +261,8 @@ export async function loadCalibrationReport(): Promise<CalibrationReport> {
     meanNetStressed: stressedEdge.meanNet,
   };
 
-  // Equal-weight watchlist buy-and-hold + concentration breadth.
+  // Concentration breadth.
   const perStockSorted = [...pricesByStock.values()].filter((p) => p.length >= 2);
-  const ewReturns = perStockSorted.map((p) => p[p.length - 1].price / p[0].price - 1);
-  const watchlistReturn = ewReturns.length ? ewReturns.reduce((s, v) => s + v, 0) / ewReturns.length : null;
 
   // Average pairwise correlation of daily returns → effective number of bets.
   const retSeries = perStockSorted.map((p) => {
@@ -360,17 +362,41 @@ export async function loadCalibrationReport(): Promise<CalibrationReport> {
       ? (snaps[snaps.length - 1].date.getTime() - snaps[0].date.getTime()) / (1000 * 60 * 60 * 24 * 30.44)
       : 0;
 
+  // Every benchmark below covers the book's own days. Before the book has a series there is
+  // nothing to compare against, so they fall back to the estimate history.
+  const comparison =
+    snaps.length >= 2
+      ? { from: dayKey(snaps[0].date), to: dayKey(snaps[snaps.length - 1].date) }
+      : firstDate && lastDate
+        ? { from: firstDate, to: lastDate }
+        : null;
+
+  // Equal-weight watchlist buy-and-hold.
+  const ewReturns = comparison
+    ? perStockSorted
+        .map((p) => withinWindow(p, comparison.from, comparison.to))
+        .filter((p) => p.length >= 2)
+        .map((p) => p[p.length - 1].price / p[0].price - 1)
+    : [];
+  const watchlistReturn = ewReturns.length ? ewReturns.reduce((s, v) => s + v, 0) / ewReturns.length : null;
+
   // SPY benchmark — best-effort; align daily returns by date for alpha/beta.
   let spy: CalibrationReport["spy"] = { totalReturn: null, maxDrawdown: null, available: false };
   let alpha: CalibrationReport["alpha"] = null;
   let spyMaxDd: number | null = null;
-  if (firstDate) {
+  if (firstDate && comparison) {
     try {
-      const since = new Date(`${firstDate}T00:00:00.000Z`);
+      // Fetched from whichever starts first, then cut to the window: a young book's
+      // window can hold fewer closes than the price sources accept.
+      const fetchFrom = firstDate < comparison.from ? firstDate : comparison.from;
+      const since = new Date(`${fetchFrom}T00:00:00.000Z`);
       const { prices: spyPrices } = await getDailyPrices("SPY", since);
       if (spyPrices.length >= 2) {
         const spyByDay = new Map(spyPrices.map((p) => [dayKey(p.date), p.close]));
-        const spyCloses = [...spyByDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([, c]) => c);
+        const spySeries = [...spyByDay.entries()]
+          .map(([date, close]) => ({ date, close }))
+          .sort((a, b) => a.date.localeCompare(b.date));
+        const spyCloses = withinWindow(spySeries, comparison.from, comparison.to).map((p) => p.close);
         spyMaxDd = maxDrawdown(spyCloses);
         spy = {
           totalReturn: spyCloses.length >= 2 ? spyCloses[spyCloses.length - 1] / spyCloses[0] - 1 : null,
@@ -438,6 +464,7 @@ export async function loadCalibrationReport(): Promise<CalibrationReport> {
     closedTrades,
     book,
     spy,
+    comparison,
     watchlistReturn,
     breadth,
     alpha,
